@@ -49,6 +49,7 @@ fn add_books(info: &mut StableChannelInfo, books: Option<&BookedBalance>) {
     info.books_gap_since_ms = check.first_seen_ms;
     info.books_accepted_gap_sats = Some(check.accepted_gap_msat.saturating_add(check.accepted_backing_gap_msat) / 1000);
     info.books_gap_kind = check.gap_kind.map(|kind| kind.as_str().to_owned());
+    info.books_pending_deduction_msat = books.uncut.map(|spend| spend.overflow_msat).filter(|&msat| msat > 0);
 }
 
 pub async fn list_stable_channels(
@@ -299,6 +300,18 @@ mod tests {
         balance.check.gap_kind = None;
         add_books(&mut info, Some(&balance));
         assert_eq!(info.books_gap_kind, None);
+        use stable_channels::db::UncutSpends;
+        assert_eq!(info.books_pending_deduction_msat, None);
+        balance.uncut = Some(UncutSpends { spent_msat: 30_000_000, overflow_msat: 5_000_001 });
+        add_books(&mut info, Some(&balance));
+        assert_eq!(info.books_pending_deduction_msat, Some(5_000_001));
+        assert_eq!(info.books_state.as_deref(), Some("paused"));
+        balance.uncut = Some(UncutSpends { spent_msat: 10_000, overflow_msat: 0 });
+        add_books(&mut info, Some(&balance));
+        assert_eq!(info.books_pending_deduction_msat, None, "a spend entirely from spare BTC is not a pending stable deduction");
+        balance.uncut = None;
+        add_books(&mut info, Some(&balance));
+        assert_eq!(info.books_pending_deduction_msat, None);
     }
 
     #[test]

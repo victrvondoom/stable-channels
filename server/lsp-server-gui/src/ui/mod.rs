@@ -1251,6 +1251,22 @@ mod tests {
 		assert!(!html.contains("Resolve</button>"));
 	}
 
+	#[test]
+	fn pending_deduction_is_independent_of_the_books_badge() {
+		let mut healthy = books_channel("61", Some("ok"), 0, None, 0);
+		healthy.books_pending_deduction_msat = Some(5_000_000);
+		let mut paused = books_channel("62", Some("paused"), 7_000, None, 0);
+		paused.books_pending_deduction_msat = Some(1);
+		let old_daemon = books_channel("63", Some("ok"), 0, None, 0);
+		let html = render_books(vec![healthy.clone(), paused, old_daemon]);
+		assert!(html.contains(">Books OK</span>") && html.contains(">Paused</span>"));
+		assert!(html.contains("Deduction pending · 5,000 sats"));
+		assert!(html.contains("Deduction pending · 0.001 sats"));
+		assert_eq!(html.matches("Deduction pending").count(), 2);
+		healthy.books_pending_deduction_msat = None;
+		assert!(!render_books(vec![healthy]).contains("Deduction pending"));
+	}
+
 	#[component]
 	fn ResolveDialogHarness(form: crate::state::ResolveBooksGapForm) -> Element {
 		let ctx = use_context_provider(|| AppCtx::new(Connection::new(), Forms::default(), Nav::default(), Prefs::default(), false));

@@ -70,6 +70,9 @@ pub struct StableChannelInfo {
 	/// Which figure the gap is: balance (the user holds less than the books) or backing (the stable part stands above them); None without one, or when the check did not record it.
 	#[prost(string, optional, tag = "16")]
 	pub books_gap_kind: ::core::option::Option<::prost::alloc::string::String>,
+	/// Booked spend beyond spare BTC still awaiting a stable deduction, in millisatoshis.
+	#[prost(uint64, optional, tag = "17")]
+	pub books_pending_deduction_msat: ::core::option::Option<u64>,
 }
 
 #[allow(clippy::derive_partial_eq_without_eq)]
@@ -537,6 +540,7 @@ mod tests {
 			books_gap_since_ms: Some(1_764_200_000_000),
 			books_accepted_gap_sats: Some(0),
 			books_gap_kind: Some("backing".into()),
+			books_pending_deduction_msat: Some(5_000_001),
 			..Default::default()
 		};
 		assert_eq!(StableChannelInfo::decode(info.encode_to_vec().as_slice()).unwrap(), info);
