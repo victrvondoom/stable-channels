@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 
 use crate::actions;
-use crate::format::{format_sats, format_usd, local_datetime};
+use crate::format::{format_msat, format_sats, format_usd, local_datetime};
 use crate::health::{drift, settlement, stable_drift, Drift, Settlement};
 use sc_rest_client::sc_protos::stable::{EDIT_STABLE_CHANNEL_PATH, LIST_STABLE_CHANNELS_PATH, RESOLVE_BOOKS_GAP_PATH};
 
@@ -19,7 +19,7 @@ const HELP_STABLE_USD: &str = "The USD value this channel is kept at.";
 const HELP_BACKING: &str = "Bitcoin that backs the USD target.";
 const HELP_ROLE: &str = "Whether this side is acting as the stable-value receiver or provider.";
 const HELP_NOTE: &str = "Your note for this channel. Don't put secrets here.";
-const HELP_BOOKS: &str = "How the LSP's books of the user's balance compare with the channel: Books OK when they agree, Checking while a gap is watched, Paused once a gap lasts. Resolve a paused channel to let its payments resume.";
+const HELP_BOOKS: &str = "How the LSP's books of the user's balance compare with the channel: Books OK when they agree, Checking while a gap is watched, Paused once a gap lasts. A pending deduction is booked but has not reduced the stable target yet. Resolve a paused channel to let its payments resume.";
 const HELP_REASON: &str = "Why you chose this resolution, kept with the record.";
 
 /// The three resolutions as the daemon numbers them, with what each does.
@@ -53,6 +53,7 @@ struct StableRow {
 	gap_since_ms: Option<i64>,
 	gap_kind: Option<String>,
 	accepted_gap_sats: Option<u64>,
+	pending_deduction_msat: Option<u64>,
 }
 
 /// The Books column's badge and its tone; None until the books start.
@@ -63,6 +64,13 @@ fn books_badge(state: Option<&str>) -> Option<(&'static str, &'static str)> {
 		"paused" => Some(("Paused", "danger")),
 		_ => None,
 	}
+}
+
+#[component]
+pub(super) fn PendingDeduction(msat: Option<u64>) -> Element {
+	let Some(msat) = msat.filter(|&amount| amount > 0) else { return rsx! {} };
+	let amount = format_msat(msat);
+	rsx! { span { class: "amount-sub", "Deduction pending · {amount}" } }
 }
 
 /// Whether the stable part a choice leaves is short of its target by enough, at `price`, that the next stability check tops it up.
@@ -133,6 +141,7 @@ pub fn StableChannels() -> Element {
 				gap_since_ms: ch.books_gap_since_ms,
 				gap_kind: ch.books_gap_kind.clone(),
 				accepted_gap_sats: ch.books_accepted_gap_sats,
+				pending_deduction_msat: ch.books_pending_deduction_msat,
 			})
 			.collect()
 	});
@@ -280,6 +289,7 @@ fn StableRowView(row: StableRow) -> Element {
 					Some((text, tone)) => rsx! {
 						span { class: "amount", style: "align-items: flex-start;",
 							Pill { tone, "{text}" }
+							PendingDeduction { msat: row.pending_deduction_msat }
 							if let Some(line) = paused_text {
 								span { class: "amount-sub", style: "white-space: normal; max-width: 240px;", "{line}" }
 							}
@@ -464,6 +474,7 @@ mod tests {
 			gap_since_ms: None,
 			gap_kind: None,
 			accepted_gap_sats: None,
+			pending_deduction_msat: None,
 		}
 	}
 
