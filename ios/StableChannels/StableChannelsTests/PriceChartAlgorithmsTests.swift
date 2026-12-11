@@ -251,6 +251,37 @@ final class PriceChartAlgorithmsTests: XCTestCase {
         XCTAssertNil(PriceChartAlgorithms.percentageChange(first: 50_000, current: .infinity))
     }
 
+    func testYearToDateCutoffUsesLocalMidnight() throws {
+        let format = ISO8601DateFormatter()
+        let now = try XCTUnwrap(format.date(from: "2027-01-01T12:00:00Z"))
+        let cases = [
+            "UTC": "2027-01-01T00:00:00Z",
+            "America/Los_Angeles": "2027-01-01T08:00:00Z",
+            "Asia/Kolkata": "2026-12-31T18:30:00Z"
+        ]
+        for (zoneID, expected) in cases {
+            let zone = try XCTUnwrap(TimeZone(identifier: zoneID))
+            let cutoff = ChartPeriod.ytd.cutoff(now: now, timeZone: zone)
+            XCTAssertEqual(cutoff, try XCTUnwrap(format.date(from: expected)), zoneID)
+        }
+    }
+
+    func testYearToDateCutoffUsesTheLocalYearBeforeUtcNewYear() throws {
+        let format = ISO8601DateFormatter()
+        let now = try XCTUnwrap(format.date(from: "2026-12-31T23:00:00Z"))
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Kolkata"))
+        let expected = try XCTUnwrap(format.date(from: "2026-12-31T18:30:00Z"))
+        XCTAssertEqual(ChartPeriod.ytd.cutoff(now: now, timeZone: zone), expected)
+    }
+
+    func testDailyCutoffUsesElapsedHoursAcrossDaylightSaving() throws {
+        let format = ISO8601DateFormatter()
+        let now = try XCTUnwrap(format.date(from: "2027-03-15T06:30:00Z"))
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let expected = try XCTUnwrap(format.date(from: "2027-03-14T06:30:00Z"))
+        XCTAssertEqual(ChartPeriod.day.cutoff(now: now, timeZone: zone), expected)
+    }
+
     func testChartPeriodPropertiesAndPersistence() {
         // Verify all periods have non-empty raw values and valid day spans
         for period in ChartPeriod.allCases {

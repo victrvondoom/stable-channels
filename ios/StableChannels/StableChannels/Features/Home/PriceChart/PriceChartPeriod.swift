@@ -22,15 +22,23 @@ enum ChartPeriod: String, CaseIterable, Sendable {
         case .threeMonth: return 90
         case .sixMonth: return 180
         case .ytd:
-            let now = Date()
-            let jan1 = Calendar.current.date(from: Calendar.current.dateComponents([.year], from: now)) ?? now
-            return UInt32(max(1, Int(now.timeIntervalSince(jan1) / 86400) + 1))
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = .current
+            return UInt32(calendar.ordinality(of: .day, in: .year, for: Date()) ?? 1)
         case .year: return 365
         case .twoYear: return 730
         case .fiveYear: return 1825
         case .tenYear: return 3650
         case .all: return 99999
         }
+    }
+
+    /// YTD starts at the local calendar boundary; other periods are elapsed time.
+    func cutoff(now: Date = Date(), timeZone: TimeZone = .current) -> Date {
+        guard self == .ytd else { return now.addingTimeInterval(-Double(days) * 86400) }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.dateInterval(of: .year, for: now)?.start ?? now
     }
 
     var usesHourly: Bool {

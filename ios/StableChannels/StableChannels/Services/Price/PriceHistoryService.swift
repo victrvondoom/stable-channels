@@ -19,7 +19,7 @@ actor PriceHistoryService: PriceHistoryProviding {
     func fetchPriceHistory(for period: ChartPeriod, force: Bool = false) async -> [PriceRecord] {
         ensureLoaded(force: force)
 
-        let cutoff = Date().addingTimeInterval(-Double(period.days) * 86400)
+        let cutoff = period.cutoff()
 
         if period.usesHourly {
             let startIdx = PriceChartAlgorithms.lowerBound(in: hourlyPrices, cutoff: cutoff)
